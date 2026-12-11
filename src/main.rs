@@ -21,6 +21,13 @@ struct App {
     status: String,
     samsung: [Option<String>; 5], // BL, AP, CP, CSC, USERDATA
     samsung_reboot: bool,
+    twrp_img: Option<String>,
+}
+
+/// Nek TWRP b2q wis ana nang ~/zflip3, path diisi otomatis ben tinggal klik.
+fn default_twrp() -> Option<String> {
+    let p = format!("{}/zflip3/twrp-b2q-recovery.img", std::env::var("HOME").unwrap_or_default());
+    if std::path::Path::new(&p).exists() { Some(p) } else { None }
 }
 
 impl App {
@@ -29,7 +36,7 @@ impl App {
         Self { tab: Tab::Perangkat, log: vec!["QiiiN Flash Tools siap. Ora ana sing di-flash tanpa konfirmasi.".into()],
             started: None, last_output: None, last_result: String::new(),
             rx, tx, running: false, partition: "boot".into(), confirm: None, status: String::new(),
-            samsung: [None, None, None, None, None], samsung_reboot: true }
+            samsung: [None, None, None, None, None], samsung_reboot: true, twrp_img: default_twrp() }
     }
     fn run(&mut self, args: Vec<String>) {
         if self.running { self.log.push("Isih ana perintah mlaku, enteni dhisik.".into()); return; }
@@ -392,6 +399,46 @@ impl eframe::App for App {
                     });
                     ui.label("HP mlebu Download Mode dhisik: mateni, pencet Vol+ + Vol- banjur colok USB, pencet Vol+ kanggo neruske.");
                     ui.separator();
+                    ui.label(RichText::new("TWRP saka Download Mode (heimdall)").strong().color(TXT));
+                    ui.label("HP kudu wis nang Download Mode (layar 'Downloading... Do not turn off target'). Nek isih nang layar warning: pencet Vol Up nang HP.");
+                    ui.horizontal(|ui| {
+                        let name = self.twrp_img.as_ref()
+                            .map(|p| std::path::Path::new(p).file_name()
+                                .map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone()))
+                            .unwrap_or_else(|| "(durung dipilih)".into());
+                        ui.label(RichText::new(name).color(if self.twrp_img.is_some() { TXT } else { MUTED }));
+                        if btn(ui, "Pilih image recovery/TWRP").clicked() {
+                            if let Some(f) = self.pick("Pilih image TWRP/recovery", &["img", "bin"]) {
+                                self.twrp_img = Some(f);
+                            }
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Tulis TWRP + boot recovery").clicked() {
+                            match self.twrp_img.clone() {
+                                Some(p) => self.ask(&format!(
+                                    "TULIS image iki menyang partisi boot banjur reboot HP?\n{p}\n\nHP kudu nang Download Mode. Nek handshake heimdall gagal: pencet Vol Up nang HP banjur klik maneh."),
+                                    vec!["bash".into(), "-lc".into(), format!(
+                                        "set -o pipefail; IMG=\"{p}\"; \
+[ -f \"$IMG\" ] || {{ echo \"file ora ana: $IMG\"; exit 1; }}; \
+lsusb | grep -qi 04e8:685d || echo 'PERINGATAN: 04e8:685d ora ketemu — priksa Download Mode dhisik.'; \
+heimdall detect 2>&1 || true; \
+heimdall flash --BOOT \"$IMG\"; \
+echo '== nunggu TWRP (adb recovery) =='; sleep 8; \
+for i in $(seq 1 30); do \
+  if adb devices | grep -q recovery; then echo 'TWRP URIP'; adb shell getprop ro.twrp.version; adb shell getprop ro.product.model; break; fi; \
+  sleep 5; \
+done; \
+adb devices")]),
+                                None => self.log.push("Durung ana image sing dipilih.".into()),
+                            }
+                        }
+                        if btn(ui, "Deteksi Download Mode (04e8:685d)").clicked() {
+                            self.run_sh("lsusb | grep -i 04e8:685d && echo 'Download Mode kedeteksi' || echo 'Ora ana 04e8:685d — HP durung nang Download Mode'; heimdall detect 2>&1 || true");
+                        }
+                    });
+                    ui.label("Sakwise TWRP urip: tab Recovery/TWRP → 'Siapke ADB saka TWRP', banjur tab Perangkat → scrcpy.");
+                    ui.separator();
                     ui.label(RichText::new("Slot firmware (.tar / .tar.md5)").strong().color(TXT));
                     for (i, (slot, ket)) in [("BL", "bootloader"), ("AP", "system utama, paling gedhe"),
                         ("CP", "modem"), ("CSC", "CSC = wipe data, HOME_CSC = data tetep"),
@@ -597,6 +644,10 @@ impl eframe::App for App {
                         }
                         if btn(ui, "Reboot system").clicked() {
                             self.run(vec!["adb".into(),"reboot".into()]);
+                        }
+                        if btn(ui, "Reboot Download Mode").clicked() {
+                            self.ask("Reboot HP menyang Download Mode (nembe butuh adb urip)?",
+                                vec!["adb".into(),"reboot".into(),"download".into()]);
                         }
                     });
                     ui.separator();
