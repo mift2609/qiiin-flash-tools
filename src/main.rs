@@ -607,6 +607,40 @@ impl eframe::App for App {
                     });
                     ui.label("Cara adb kanggo HP sing wis urip; cara TWRP kanggo sakdurunge boot pertama. Nek flag durung ana nang xml, boot sepisan dhisik banjur nganggo cara adb.");
                     ui.separator();
+                    ui.label(RichText::new("Siapke ADB saka TWRP (sadurunge boot)").strong().color(TXT));
+                    ui.label("Nanam kunci adb laptop menyang HP + adb debugging on + skip setup, ben sakwise reboot langsung kedeteksi scrcpy/adb tanpa pencet layar.");
+                    if btn(ui, "Siapke ADB saka TWRP (kabeh sepisan)").clicked() {
+                        self.ask("SIAPKE ADB SAKA TWRP? Mount /data, tanam kunci publik laptop menyang /data/misc/adb/adb_keys, adb_enabled=1, persist usb mtp,adb, skip setup wizard.",
+                            vec!["bash".into(),"-lc".into(), concat!(
+                                "set -e; ",
+                                "echo '== kunci adb laptop =='; ",
+                                "[ -f ~/.android/adbkey.pub ] || adb keygen ~/.android/adbkey; ",
+                                "cat ~/.android/adbkey.pub; ",
+                                "echo '== push kunci menyang HP =='; ",
+                                "adb push ~/.android/adbkey.pub /tmp/laptop_adbkey.pub; ",
+                                "echo '== mount /data + tanam kunci =='; ",
+                                "adb shell twrp mount data; ",
+                                "adb shell 'mkdir -p /data/misc/adb; touch /data/misc/adb/adb_keys; ",
+                                "grep -qxF \"$(cat /tmp/laptop_adbkey.pub)\" /data/misc/adb/adb_keys || cat /tmp/laptop_adbkey.pub >> /data/misc/adb/adb_keys; ",
+                                "chmod 640 /data/misc/adb/adb_keys; ",
+                                "chown system:shell /data/misc/adb/adb_keys 2>/dev/null || chown 1000:2000 /data/misc/adb/adb_keys 2>/dev/null || true; ",
+                                "restorecon /data/misc/adb/adb_keys 2>/dev/null || true; ",
+                                "ls -l /data/misc/adb/adb_keys'; ",
+                                "echo '== adb_enabled + skip setup (settings xml) =='; ",
+                                "adb shell 'for f in /data/system/users/0/settings_global.xml /data/system/users/0/settings_secure.xml; do ",
+                                "if [ -f $f ]; then ",
+                                "sed -i \"s/name=\\\"adb_enabled\\\" value=\\\"0\\\"/name=\\\"adb_enabled\\\" value=\\\"1\\\"/; ",
+                                "s/name=\\\"device_provisioned\\\" value=\\\"0\\\"/name=\\\"device_provisioned\\\" value=\\\"1\\\"/; ",
+                                "s/name=\\\"user_setup_complete\\\" value=\\\"0\\\"/name=\\\"user_setup_complete\\\" value=\\\"1\\\"/\" $f; ",
+                                "echo \"$f diedit\"; grep -o \"name=\\\"[a-z_]*\\\" value=\\\"[01]\\\"\" $f | grep -E \"adb_enabled|device_provisioned|user_setup_complete\" || true; ",
+                                "else echo \"$f ora ana (durung boot pertama)\"; fi; done'; ",
+                                "echo '== persist usb config =='; ",
+                                "adb shell 'mkdir -p /data/property; printf mtp,adb > /data/property/persist.sys.usb.config; chmod 600 /data/property/persist.sys.usb.config; cat /data/property/persist.sys.usb.config; echo'; ",
+                                "echo 'RAMPUNG: reboot system, banjur cek adb devices / bukak scrcpy saka tab Perangkat.'"
+                            ).into()]);
+                    }
+                    ui.label("Nek settings xml durung ana (ROM anyar durung boot), kunci adb + usb config tetep ketanam; skip setup isa dibaleni nganggo cara adb sakwise boot.");
+                    ui.separator();
                     ui.label("Catetan: twrp CLI mung jalan nek HP wis nang TWRP lan adb kedeteksi (state: recovery).");
                 }
             });
