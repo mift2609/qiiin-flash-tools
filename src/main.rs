@@ -67,6 +67,101 @@ impl App {
     }
 }
 
+
+// ---- Tema gelap profesional ----
+use egui::{Color32, RichText, Stroke};
+const BG: Color32 = Color32::from_rgb(16, 18, 24);
+const PANEL: Color32 = Color32::from_rgb(24, 27, 36);
+const CARD: Color32 = Color32::from_rgb(32, 36, 48);
+const ORANGE: Color32 = Color32::from_rgb(245, 124, 0);
+const TXT: Color32 = Color32::from_rgb(235, 238, 245);
+const MUTED: Color32 = Color32::from_rgb(150, 158, 175);
+static CUR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xF57C00);
+fn set_cur(c: Color32) { CUR.store(((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32, std::sync::atomic::Ordering::Relaxed); }
+fn cur() -> Color32 { let v = CUR.load(std::sync::atomic::Ordering::Relaxed); Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8) }
+fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let c = cur();
+    ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE).size(14.0))
+        .fill(Color32::from_rgb(c.r()/2+30, c.g()/2+30, c.b()/2+30))
+        .stroke(Stroke::new(1.0, c)).corner_radius(8.0)
+        .min_size(egui::vec2(0.0, 32.0)))
+}
+fn tab_color(t: Tab) -> Color32 { match t {
+    Tab::Perangkat => ORANGE,
+    Tab::Samsung => Color32::from_rgb(20, 64, 160),
+    Tab::Adb => Color32::from_rgb(46, 160, 67),
+    Tab::Fastboot => Color32::from_rgb(230, 126, 34),
+    Tab::Mtk => Color32::from_rgb(142, 68, 173),
+    Tab::Edl => Color32::from_rgb(192, 57, 43),
+}}
+fn tab_name(t: Tab) -> &'static str { match t {
+    Tab::Perangkat => "Perangkat", Tab::Samsung => "Samsung", Tab::Adb => "ADB",
+    Tab::Fastboot => "Fastboot", Tab::Mtk => "MediaTek", Tab::Edl => "Qualcomm EDL",
+}}
+fn tab_sub(t: Tab) -> &'static str { match t {
+    Tab::Perangkat => "deteksi USB", Tab::Samsung => "Brokkr / Odin", Tab::Adb => "sideload + APK",
+    Tab::Fastboot => "flash partisi", Tab::Mtk => "mtkclient BROM", Tab::Edl => "mode 9008",
+}}
+/// Ikon generik digambar painter: HP + petir / chip, warna kategori.
+fn draw_icon(p: &egui::Painter, rect: egui::Rect, t: Tab, c: Color32) {
+    let ctr = rect.center();
+    match t {
+        Tab::Mtk | Tab::Edl => { // chip
+            let r = egui::Rect::from_center_size(ctr, egui::vec2(22.0, 22.0));
+            p.rect_filled(r, 4.0, c);
+            p.rect_filled(egui::Rect::from_center_size(ctr, egui::vec2(10.0, 10.0)), 2.0, PANEL);
+            for i in -1..=1 {
+                let o = i as f32 * 8.0;
+                p.line_segment([egui::pos2(ctr.x+o, r.top()-6.0), egui::pos2(ctr.x+o, r.top())], Stroke::new(2.5, c));
+                p.line_segment([egui::pos2(ctr.x+o, r.bottom()), egui::pos2(ctr.x+o, r.bottom()+6.0)], Stroke::new(2.5, c));
+                p.line_segment([egui::pos2(r.left()-6.0, ctr.y+o), egui::pos2(r.left(), ctr.y+o)], Stroke::new(2.5, c));
+                p.line_segment([egui::pos2(r.right(), ctr.y+o), egui::pos2(r.right()+6.0, ctr.y+o)], Stroke::new(2.5, c));
+            }
+        }
+        Tab::Fastboot => { // petir
+            let pts = vec![egui::pos2(ctr.x+4.0, ctr.y-16.0), egui::pos2(ctr.x-9.0, ctr.y+3.0),
+                egui::pos2(ctr.x-1.0, ctr.y+3.0), egui::pos2(ctr.x-4.0, ctr.y+16.0),
+                egui::pos2(ctr.x+9.0, ctr.y-3.0), egui::pos2(ctr.x+1.0, ctr.y-3.0)];
+            p.add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
+        }
+        _ => { // HP
+            let r = egui::Rect::from_center_size(ctr, egui::vec2(20.0, 34.0));
+            p.rect_filled(r, 5.0, c);
+            p.rect_filled(egui::Rect::from_min_max(egui::pos2(r.left()+3.0, r.top()+5.0), egui::pos2(r.right()-3.0, r.bottom()-6.0)), 2.0, PANEL);
+            p.circle_filled(egui::pos2(ctr.x, r.bottom()-3.0), 1.8, Color32::WHITE);
+        }
+    }
+}
+fn brand_card(ui: &mut egui::Ui, t: Tab, selected: bool) -> bool {
+    let c = tab_color(t);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(118.0, 86.0), egui::Sense::click());
+    let p = ui.painter();
+    let fill = if selected { Color32::from_rgb(c.r()/3+24, c.g()/3+24, c.b()/3+24) } else if resp.hovered() { CARD } else { PANEL };
+    p.rect_filled(rect, 12.0, fill);
+    p.rect_stroke(rect, 12.0, Stroke::new(if selected {2.5} else {1.0}, if selected {c} else {Color32::from_rgb(52,58,72)}), egui::StrokeKind::Inside);
+    draw_icon(p, egui::Rect::from_min_size(egui::pos2(rect.center().x-20.0, rect.top()+4.0), egui::vec2(40.0, 40.0)), t, c);
+    p.text(egui::pos2(rect.center().x, rect.bottom()-26.0), egui::Align2::CENTER_CENTER,
+        tab_name(t), egui::FontId::proportional(14.0), TXT);
+    p.text(egui::pos2(rect.center().x, rect.bottom()-11.0), egui::Align2::CENTER_CENTER,
+        tab_sub(t), egui::FontId::proportional(10.5), MUTED);
+    resp.clicked()
+}
+fn apply_theme(ctx: &egui::Context) {
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = BG; v.window_fill = PANEL; v.extreme_bg_color = Color32::from_rgb(10,12,16);
+    v.widgets.noninteractive.bg_fill = PANEL;
+    v.widgets.inactive.bg_fill = CARD;
+    v.widgets.hovered.bg_fill = Color32::from_rgb(44,50,66);
+    v.widgets.active.bg_fill = Color32::from_rgb(54,60,78);
+    v.selection.bg_fill = ORANGE;
+    v.override_text_color = Some(TXT);
+    ctx.set_visuals(v);
+    let mut st = (*ctx.style()).clone();
+    st.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    st.spacing.button_padding = egui::vec2(12.0, 6.0);
+    ctx.set_style(st);
+}
+
 fn tool_ok(name: &str) -> bool {
     Command::new("bash").args(["-lc", &format!("command -v {name}")])
         .stdout(Stdio::null()).stderr(Stdio::null())
@@ -80,33 +175,47 @@ impl eframe::App for App {
             else { self.log.push_str(&line); self.log.push('\n'); }
         }
         if self.running { ctx.request_repaint(); }
+        apply_theme(ctx);
+        set_cur(tab_color(self.tab));
 
         // Dialog konfirmasi keras
         if let Some((msg, args)) = self.confirm.clone() {
             let mut open = true;
-            egui::Window::new("⚠ Konfirmasi dhisik").collapsible(false).resizable(false)
+            egui::Window::new("Konfirmasi dhisik").collapsible(false).resizable(false)
                 .open(&mut open).show(ctx, |ui| {
                     ui.label(&msg);
                     ui.horizontal(|ui| {
-                        if ui.button("Iya, jalanake").clicked() {
+                        if btn(ui, "Iya, jalanake").clicked() {
                             self.confirm = None;
                             self.run(args.clone());
                         }
-                        if ui.button("Batal").clicked() { self.confirm = None; }
+                        if btn(ui, "Batal").clicked() { self.confirm = None; }
                     });
                 });
             if !open { self.confirm = None; }
         }
 
-        egui::TopBottomPanel::top("tabs").show(ctx, |ui| {
+        egui::TopBottomPanel::top("tabs").frame(egui::Frame::new().fill(PANEL).inner_margin(12.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.heading("QiiiN Flash Tools");
-                if self.running { ui.spinner(); ui.label("mlaku…"); }
+                // Logo: kotak oren + petir + Q
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(rect, 14.0, ORANGE);
+                let ctr = rect.center();
+                let pts = vec![egui::pos2(ctr.x+7.0, ctr.y-17.0), egui::pos2(ctr.x-10.0, ctr.y+3.0),
+                    egui::pos2(ctr.x-1.0, ctr.y+3.0), egui::pos2(ctr.x-5.0, ctr.y+17.0),
+                    egui::pos2(ctr.x+11.0, ctr.y-4.0), egui::pos2(ctr.x+2.0, ctr.y-4.0)];
+                p.add(egui::Shape::convex_polygon(pts, Color32::WHITE, Stroke::NONE));
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("QiiiN Flash Tools").size(24.0).strong().color(TXT));
+                    ui.label(RichText::new("Samsung  -  MediaTek  -  Qualcomm EDL  -  Xiaomi  -  ADB/Fastboot").size(12.0).color(MUTED));
+                });
+                if self.running { ui.spinner(); ui.label(RichText::new("mlaku...").color(ORANGE)); }
             });
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
-                for (t, label) in [(Tab::Perangkat,"Perangkat"),(Tab::Samsung,"Samsung"),
-                    (Tab::Adb,"ADB"),(Tab::Fastboot,"Fastboot"),(Tab::Mtk,"MediaTek"),(Tab::Edl,"Qualcomm EDL")] {
-                    ui.selectable_value(&mut self.tab, t, label);
+                for t in [Tab::Perangkat, Tab::Samsung, Tab::Adb, Tab::Fastboot, Tab::Mtk, Tab::Edl] {
+                    if brand_card(ui, t, self.tab == t) { self.tab = t; }
                 }
             });
         });
@@ -114,31 +223,40 @@ impl eframe::App for App {
         egui::TopBottomPanel::bottom("log").resizable(true).default_height(220.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Log:");
-                if ui.button("Resiki log").clicked() { self.log.clear(); }
+                if btn(ui, "Resiki log").clicked() { self.log.clear(); }
             });
             egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
                 ui.add(egui::TextEdit::multiline(&mut self.log).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
             });
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(14.0)).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
                 Tab::Perangkat => {
                     ui.label("Cek perangkat sing nyambung:");
-                    if ui.button("🔍 Deteksi kabeh (adb + fastboot + USB)").clicked() {
+                    if btn(ui, "Deteksi kabeh (adb + fastboot + USB)").clicked() {
                         self.run_sh("echo '== ADB =='; adb devices; echo '== Fastboot =='; fastboot devices; echo '== USB (Samsung/MediaTek/Qualcomm) =='; lsusb | grep -iE '04e8|0e8d|05c6|9008|samsung|mediatek|qualcomm' || lsusb");
                     }
-                    if ui.button("adb devices").clicked() { self.run(vec!["adb".into(),"devices".into()]); }
-                    if ui.button("fastboot devices").clicked() { self.run(vec!["fastboot".into(),"devices".into()]); }
-                    if ui.button("lsusb").clicked() { self.run(vec!["lsusb".into()]); }
+                    if btn(ui, "adb devices").clicked() { self.run(vec!["adb".into(),"devices".into()]); }
+                    if btn(ui, "fastboot devices").clicked() { self.run(vec!["fastboot".into(),"devices".into()]); }
+                    if btn(ui, "lsusb").clicked() { self.run(vec!["lsusb".into()]); }
                     ui.separator();
-                    ui.label(format!("Status tool: adb {} • fastboot {} • mtk {} • edl {} • Brokkr {}",
-                        yn(tool_ok("adb")), yn(tool_ok("fastboot")), yn(tool_ok("mtk")), yn(tool_ok("edl")),
-                        yn(std::path::Path::new(&format!("{}/.local/bin/Brokkr.AppImage", std::env::var("HOME").unwrap_or_default())).exists())));
+                    ui.label(RichText::new("Status tool").strong().color(TXT));
+                    ui.horizontal_wrapped(|ui| {
+                        for (n, ok) in [("adb", tool_ok("adb")), ("fastboot", tool_ok("fastboot")),
+                            ("mtkclient", tool_ok("mtk")), ("edl", tool_ok("edl")),
+                            ("Brokkr", std::path::Path::new(&format!("{}/.local/bin/Brokkr.AppImage", std::env::var("HOME").unwrap_or_default())).exists())] {
+                            let c = if ok { Color32::from_rgb(46,160,67) } else { Color32::from_rgb(192,57,43) };
+                            egui::Frame::new().fill(CARD).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10,6))
+                                .stroke(Stroke::new(1.0, c)).show(ui, |ui| {
+                                    ui.label(RichText::new(format!("{n}: {}", if ok {"OK"} else {"durung"})).color(c).strong());
+                                });
+                        }
+                    });
                 }
                 Tab::Samsung => {
                     ui.label("Flash Samsung full paket BL/AP/CP/CSC nganggo Brokkr Flash (pengganti Odin).");
-                    if ui.button("📱 Bukak Brokkr Flash").clicked() {
+                    if btn(ui, "Bukak Brokkr Flash").clicked() {
                         self.run_sh("nohup ~/.local/bin/Brokkr.AppImage >/dev/null 2>&1 & echo 'Brokkr dibukak'");
                     }
                     ui.label("HP mlebu Download Mode dhisik: mateni, pencet Vol+ + Vol- banjur colok USB.");
@@ -146,27 +264,27 @@ impl eframe::App for App {
                 Tab::Adb => {
                     ui.label("Reboot:");
                     ui.horizontal(|ui| {
-                        if ui.button("Reboot system").clicked() { self.run(vec!["adb".into(),"reboot".into()]); }
-                        if ui.button("Reboot recovery").clicked() { self.run(vec!["adb".into(),"reboot".into(),"recovery".into()]); }
-                        if ui.button("Reboot bootloader").clicked() { self.run(vec!["adb".into(),"reboot".into(),"bootloader".into()]); }
+                        if btn(ui, "Reboot system").clicked() { self.run(vec!["adb".into(),"reboot".into()]); }
+                        if btn(ui, "Reboot recovery").clicked() { self.run(vec!["adb".into(),"reboot".into(),"recovery".into()]); }
+                        if btn(ui, "Reboot bootloader").clicked() { self.run(vec!["adb".into(),"reboot".into(),"bootloader".into()]); }
                     });
                     ui.separator();
-                    if ui.button("📦 Sideload ZIP (recovery)").clicked() {
+                    if btn(ui, "Sideload ZIP (recovery)").clicked() {
                         if let Some(f) = self.pick("Pilih ZIP sideload", &["zip"]) {
                             self.ask("Sideload ZIP iki menyang HP?", vec!["adb".into(),"sideload".into(),f]);
                         }
                     }
-                    if ui.button("📲 Install APK").clicked() {
+                    if btn(ui, "Install APK").clicked() {
                         if let Some(f) = self.pick("Pilih APK", &["apk"]) {
                             self.run(vec!["adb".into(),"install".into(),"-r".into(),f]);
                         }
                     }
-                    if ui.button("Info HP (model + Android)").clicked() {
+                    if btn(ui, "Info HP (model + Android)").clicked() {
                         self.run_sh("adb shell getprop ro.product.model; adb shell getprop ro.build.version.release");
                     }
                 }
                 Tab::Fastboot => {
-                    if ui.button("getvar product").clicked() {
+                    if btn(ui, "getvar product").clicked() {
                         self.run(vec!["fastboot".into(),"getvar".into(),"product".into()]);
                     }
                     ui.horizontal(|ui| {
@@ -178,31 +296,31 @@ impl eframe::App for App {
                         });
                         ui.text_edit_singleline(&mut self.partition);
                     });
-                    if ui.button("⚡ Flash image menyang partisi iki").clicked() {
+                    if btn(ui, "Flash image menyang partisi iki").clicked() {
                         if let Some(f) = self.pick("Pilih image", &["img","bin"]) {
                             let part = self.partition.clone();
                             self.ask(&format!("FLASH partisi '{part}'? Salah partisi isa brick!"),
                                 vec!["fastboot".into(),"flash".into(),part,f]);
                         }
                     }
-                    if ui.button("🧹 Erase partisi iki").clicked() {
+                    if btn(ui, "Erase partisi iki").clicked() {
                         let part = self.partition.clone();
                         self.ask(&format!("ERASE partisi '{part}'? Data partisi ilang!"),
                             vec!["fastboot".into(),"erase".into(),part]);
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Reboot").clicked() { self.run(vec!["fastboot".into(),"reboot".into()]); }
-                        if ui.button("Reboot recovery").clicked() { self.run(vec!["fastboot".into(),"reboot".into(),"recovery".into()]); }
-                        if ui.button("Reboot fastbootd").clicked() { self.run(vec!["fastboot".into(),"reboot".into(),"fastboot".into()]); }
+                        if btn(ui, "Reboot").clicked() { self.run(vec!["fastboot".into(),"reboot".into()]); }
+                        if btn(ui, "Reboot recovery").clicked() { self.run(vec!["fastboot".into(),"reboot".into(),"recovery".into()]); }
+                        if btn(ui, "Reboot fastbootd").clicked() { self.run(vec!["fastboot".into(),"reboot".into(),"fastboot".into()]); }
                     });
                     ui.separator();
                     ui.label("Format data (kabeh data user ilang!):");
                     ui.horizontal(|ui| {
-                        if ui.button("🧹 Format data (fastboot -w)").clicked() {
+                        if btn(ui, "Format data (fastboot -w)").clicked() {
                             self.ask("FORMAT DATA? Kabeh data user HP ilang!",
                                 vec!["fastboot".into(),"-w".into()]);
                         }
-                        if ui.button("Erase userdata + metadata").clicked() {
+                        if btn(ui, "Erase userdata + metadata").clicked() {
                             self.ask("ERASE userdata + metadata? Kabeh data user ilang!",
                                 vec!["bash".into(),"-lc".into(),"fastboot erase userdata; fastboot erase metadata".into()]);
                         }
@@ -210,10 +328,10 @@ impl eframe::App for App {
                     ui.separator();
                     ui.label("Xiaomi (fastboot):");
                     ui.horizontal(|ui| {
-                        if ui.button("Cek status unlock").clicked() {
+                        if btn(ui, "Cek status unlock").clicked() {
                             self.run_sh("fastboot getvar unlocked; fastboot getvar product; fastboot getvar anti");
                         }
-                        if ui.button("Reboot EDL (oem edl)").clicked() {
+                        if btn(ui, "Reboot EDL (oem edl)").clicked() {
                             self.ask("Reboot menyang mode EDL 9008?",
                                 vec!["fastboot".into(),"oem".into(),"edl".into()]);
                         }
@@ -222,33 +340,33 @@ impl eframe::App for App {
                     ui.separator();
                     ui.label("Bootloader (data ilang kabeh!):");
                     ui.horizontal(|ui| {
-                        if ui.button("🔓 Unlock (flashing unlock)").clicked() {
+                        if btn(ui, "Unlock (flashing unlock)").clicked() {
                             self.ask("UNLOCK bootloader? Kabeh data HP ilang!",
                                 vec!["fastboot".into(),"flashing".into(),"unlock".into()]);
                         }
-                        if ui.button("🔒 Lock (flashing lock)").clicked() {
+                        if btn(ui, "Lock (flashing lock)").clicked() {
                             self.ask("LOCK bootloader? Nek ROM ora resmi isa brick!",
                                 vec!["fastboot".into(),"flashing".into(),"lock".into()]);
                         }
                     });
                 }
                 Tab::Mtk => {
-                    ui.label(format!("mtkclient: {}", if tool_ok("mtk") {"wis keinstall ✓"} else {"durung keinstall"}));
-                    if ui.button("⬇ Install mtkclient (pipx, entheng)").clicked() {
+                    ui.label(format!("mtkclient: {}", if tool_ok("mtk") {"wis keinstall"} else {"durung keinstall"}));
+                    if btn(ui, "Install mtkclient (pipx, entheng)").clicked() {
                         self.run_sh("pipx install git+https://github.com/bkerler/mtkclient.git");
                     }
-                    if ui.button("mtk --help").clicked() { self.run(vec!["mtk".into(),"--help".into()]); }
-                    if ui.button("🖥 Bukak mtk gui").clicked() {
+                    if btn(ui, "mtk --help").clicked() { self.run(vec!["mtk".into(),"--help".into()]); }
+                    if btn(ui, "Bukak mtk gui").clicked() {
                         self.run_sh("nohup mtk gui >/dev/null 2>&1 & echo 'mtk gui dibukak'");
                     }
-                    if ui.button("Print GPT (HP BROM/preloader)").clicked() {
+                    if btn(ui, "Print GPT (HP BROM/preloader)").clicked() {
                         self.ask("Maca GPT saka HP MediaTek?", vec!["mtk".into(),"printgpt".into()]);
                     }
-                    if ui.button("🧹 Format data MTK (erase userdata+metadata)").clicked() {
+                    if btn(ui, "Format data MTK (erase userdata+metadata)").clicked() {
                         self.ask("FORMAT DATA MediaTek? Kabeh data user ilang!",
                             vec!["bash".into(),"-lc".into(),"mtk e userdata,metadata".into()]);
                     }
-                    if ui.button("Backup partisi (pilih folder)").clicked() {
+                    if btn(ui, "Backup partisi (pilih folder)").clicked() {
                         if let Some(d) = rfd::FileDialog::new().set_title("Folder backup").pick_folder() {
                             self.ask("Backup kabeh partisi MTK menyang folder iki?",
                                 vec!["mtk".into(),"rl".into(),d.to_string_lossy().into_owned()]);
@@ -257,21 +375,21 @@ impl eframe::App for App {
                     ui.label("HP MediaTek: mateni, colok USB karo pencet Vol+ / Vol- nganti kedeteksi.");
                 }
                 Tab::Edl => {
-                    ui.label(format!("tool edl: {}", if tool_ok("edl") {"wis keinstall ✓"} else {"durung keinstall"}));
-                    if ui.button("🔍 Cek mode 9008").clicked() {
+                    ui.label(format!("tool edl: {}", if tool_ok("edl") {"wis keinstall"} else {"durung keinstall"}));
+                    if btn(ui, "Cek mode 9008").clicked() {
                         self.run_sh("lsusb | grep -iE '05c6:9008|9008' && echo 'EDL 9008 kedeteksi' || echo 'Ora ana 9008'");
                     }
-                    if ui.button("⬇ Install edl (pipx, entheng)").clicked() {
+                    if btn(ui, "Install edl (pipx, entheng)").clicked() {
                         self.run_sh("pipx install git+https://github.com/bkerler/edl.git");
                     }
-                    if ui.button("edl --help").clicked() { self.run(vec!["edl".into(),"--help".into()]); }
-                    if ui.button("Info chip EDL (printgpt)").clicked() {
+                    if btn(ui, "edl --help").clicked() { self.run(vec!["edl".into(),"--help".into()]); }
+                    if btn(ui, "Info chip EDL (printgpt)").clicked() {
                         self.ask("Maca info saka HP mode EDL 9008?", vec!["edl".into(),"printgpt".into()]);
                     }
-                    if ui.button("Reset saka EDL").clicked() {
+                    if btn(ui, "Reset saka EDL").clicked() {
                         self.ask("Reset HP saka mode EDL?", vec!["edl".into(),"reset".into()]);
                     }
-                    if ui.button("🧹 Format data EDL (erase userdata)").clicked() {
+                    if btn(ui, "Format data EDL (erase userdata)").clicked() {
                         self.ask("FORMAT DATA liwat EDL? Kabeh data user ilang!",
                             vec!["bash".into(),"-lc".into(),"edl e userdata; edl e metadata".into()]);
                     }
@@ -283,12 +401,12 @@ impl eframe::App for App {
     }
 }
 
-fn yn(b: bool) -> &'static str { if b { "✓" } else { "✗" } }
+fn yn(b: bool) -> &'static str { if b { "OK" } else { "--" } }
 
 fn main() -> eframe::Result {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([760.0, 560.0])
+            .with_inner_size([860.0, 640.0])
             .with_app_id("qiiin-flash-tools"),
         ..Default::default()
     };
