@@ -134,14 +134,14 @@ fn draw_icon(p: &egui::Painter, rect: egui::Rect, t: Tab, c: Color32) {
 }
 fn brand_card(ui: &mut egui::Ui, t: Tab, selected: bool) -> bool {
     let c = tab_color(t);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(118.0, 86.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(102.0, 86.0), egui::Sense::click());
     let p = ui.painter();
     let fill = if selected { Color32::from_rgb(c.r()/3+24, c.g()/3+24, c.b()/3+24) } else if resp.hovered() { CARD } else { PANEL };
     p.rect_filled(rect, 12.0, fill);
     p.rect_stroke(rect, 12.0, Stroke::new(if selected {2.5} else {1.0}, if selected {c} else {Color32::from_rgb(52,58,72)}));
     draw_icon(p, egui::Rect::from_min_size(egui::pos2(rect.center().x-20.0, rect.top()+4.0), egui::vec2(40.0, 40.0)), t, c);
     p.text(egui::pos2(rect.center().x, rect.bottom()-26.0), egui::Align2::CENTER_CENTER,
-        tab_name(t), egui::FontId::proportional(14.0), TXT);
+        tab_name(t), egui::FontId::proportional(12.5), TXT);
     p.text(egui::pos2(rect.center().x, rect.bottom()-11.0), egui::Align2::CENTER_CENTER,
         tab_sub(t), egui::FontId::proportional(10.5), MUTED);
     resp.clicked()
