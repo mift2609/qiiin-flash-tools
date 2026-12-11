@@ -235,7 +235,7 @@ impl eframe::App for App {
                 Tab::Mtk => {
                     ui.label(format!("mtkclient: {}", if tool_ok("mtk") {"wis keinstall ✓"} else {"durung keinstall"}));
                     if ui.button("⬇ Install mtkclient (pipx, entheng)").clicked() {
-                        self.run_sh("pipx install mtkclient || pip3 install --user mtkclient");
+                        self.run_sh("pipx install git+https://github.com/bkerler/mtkclient.git");
                     }
                     if ui.button("mtk --help").clicked() { self.run(vec!["mtk".into(),"--help".into()]); }
                     if ui.button("🖥 Bukak mtk gui").clicked() {
@@ -261,8 +261,8 @@ impl eframe::App for App {
                     if ui.button("🔍 Cek mode 9008").clicked() {
                         self.run_sh("lsusb | grep -iE '05c6:9008|9008' && echo 'EDL 9008 kedeteksi' || echo 'Ora ana 9008'");
                     }
-                    if ui.button("⬇ Install edl (pip user, entheng)").clicked() {
-                        self.run_sh("pip3 install --user edl || pipx install edl");
+                    if ui.button("⬇ Install edl (pipx, entheng)").clicked() {
+                        self.run_sh("pipx install git+https://github.com/bkerler/edl.git");
                     }
                     if ui.button("edl --help").clicked() { self.run(vec!["edl".into(),"--help".into()]); }
                     if ui.button("Info chip EDL (printgpt)").clicked() {
