@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 #[derive(PartialEq, Clone, Copy)]
-enum Tab { Perangkat, Samsung, Adb, Fastboot, Mtk, Edl }
+enum Tab { Perangkat, Samsung, Adb, Fastboot, Mtk, Edl, Twrp }
 
 struct App {
     tab: Tab,
@@ -93,14 +93,15 @@ fn tab_color(t: Tab) -> Color32 { match t {
     Tab::Fastboot => Color32::from_rgb(230, 126, 34),
     Tab::Mtk => Color32::from_rgb(142, 68, 173),
     Tab::Edl => Color32::from_rgb(192, 57, 43),
+    Tab::Twrp => Color32::from_rgb(0, 150, 160),
 }}
 fn tab_name(t: Tab) -> &'static str { match t {
     Tab::Perangkat => "Perangkat", Tab::Samsung => "Samsung", Tab::Adb => "ADB",
-    Tab::Fastboot => "Fastboot", Tab::Mtk => "MediaTek", Tab::Edl => "Qualcomm EDL",
+    Tab::Fastboot => "Fastboot", Tab::Mtk => "MediaTek", Tab::Edl => "Qualcomm EDL", Tab::Twrp => "Recovery/TWRP",
 }}
 fn tab_sub(t: Tab) -> &'static str { match t {
     Tab::Perangkat => "deteksi USB", Tab::Samsung => "Brokkr / Odin", Tab::Adb => "sideload + APK",
-    Tab::Fastboot => "flash partisi", Tab::Mtk => "mtkclient BROM", Tab::Edl => "mode 9008",
+    Tab::Fastboot => "flash partisi", Tab::Mtk => "mtkclient BROM", Tab::Edl => "mode 9008", Tab::Twrp => "flash via recovery",
 }}
 /// Ikon generik digambar painter: HP + petir / chip, warna kategori.
 fn draw_icon(p: &egui::Painter, rect: egui::Rect, t: Tab, c: Color32) {
@@ -134,7 +135,7 @@ fn draw_icon(p: &egui::Painter, rect: egui::Rect, t: Tab, c: Color32) {
 }
 fn brand_card(ui: &mut egui::Ui, t: Tab, selected: bool) -> bool {
     let c = tab_color(t);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(102.0, 86.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(96.0, 86.0), egui::Sense::click());
     let p = ui.painter();
     let fill = if selected { Color32::from_rgb(c.r()/3+24, c.g()/3+24, c.b()/3+24) } else if resp.hovered() { CARD } else { PANEL };
     p.rect_filled(rect, 12.0, fill);
@@ -214,7 +215,7 @@ impl eframe::App for App {
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                for t in [Tab::Perangkat, Tab::Samsung, Tab::Adb, Tab::Fastboot, Tab::Mtk, Tab::Edl] {
+                for t in [Tab::Perangkat, Tab::Samsung, Tab::Adb, Tab::Fastboot, Tab::Mtk, Tab::Edl, Tab::Twrp] {
                     if brand_card(ui, t, self.tab == t) { self.tab = t; }
                 }
             });
@@ -394,6 +395,81 @@ impl eframe::App for App {
                             vec!["bash".into(),"-lc".into(),"edl e userdata; edl e metadata".into()]);
                     }
                     ui.label("Butuh firehose loader sing cocog karo HP kanggo flash EDL.");
+                }
+
+                Tab::Twrp => {
+                    ui.label("Flash liwat recovery/TWRP saka laptop, tanpa ndemek layar HP.");
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Deteksi recovery (adb)").clicked() {
+                            self.run_sh("echo -n 'state: '; adb get-state; echo -n 'twrp: '; adb shell getprop ro.twrp.version; adb shell getprop ro.product.model");
+                        }
+                        if btn(ui, "Reboot recovery").clicked() {
+                            self.run(vec!["adb".into(),"reboot".into(),"recovery".into()]);
+                        }
+                        if btn(ui, "Reboot system").clicked() {
+                            self.run(vec!["adb".into(),"reboot".into()]);
+                        }
+                    });
+                    ui.separator();
+                    ui.label("Flash ZIP:");
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Sideload ZIP (adb sideload)").clicked() {
+                            if let Some(f) = self.pick("Pilih ZIP", &["zip"]) {
+                                self.ask("Sideload ZIP iki menyang recovery?", vec!["adb".into(),"sideload".into(),f]);
+                            }
+                        }
+                        if btn(ui, "Push ZIP + install (twrp CLI)").clicked() {
+                            if let Some(f) = self.pick("Pilih ZIP", &["zip"]) {
+                                let name = std::path::Path::new(&f).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file.zip".into());
+                                self.ask(&format!("Push {name} menyang /sdcard banjur twrp install?"),
+                                    vec!["bash".into(),"-lc".into(),format!("adb push '{f}' /sdcard/ && adb shell twrp install /sdcard/{name}")]);
+                            }
+                        }
+                        if btn(ui, "Push file menyang /sdcard").clicked() {
+                            if let Some(f) = self.pick("Pilih file", &["zip","img","apk","bin"]) {
+                                self.run(vec!["adb".into(),"push".into(),f,"/sdcard/".into()]);
+                            }
+                        }
+                    });
+                    ui.separator();
+                    ui.label("Backup / Restore (twrp CLI):");
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Backup SDBM (system+data+boot+modem)").clicked() {
+                            self.ask("BACKUP SDBM liwat TWRP? Butuh ruang kosong akeh nang /sdcard!",
+                                vec!["adb".into(),"shell".into(),"twrp".into(),"backup".into(),"SDBM".into()]);
+                        }
+                        if btn(ui, "Daftar backup nang HP").clicked() {
+                            self.run_sh("adb shell ls -R /sdcard/TWRP/BACKUPS 2>/dev/null || echo 'ora ana folder backup'");
+                        }
+                        if btn(ui, "Restore backup pungkasan").clicked() {
+                            self.ask("RESTORE backup pungkasan? Data saiki ketimpa!",
+                                vec!["bash".into(),"-lc".into(),"adb shell twrp restore $(adb shell ls -t /sdcard/TWRP/BACKUPS/* | head -1)".into()]);
+                        }
+                    });
+                    ui.separator();
+                    ui.label("Wipe (twrp CLI):");
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Wipe cache").clicked() {
+                            self.ask("Wipe cache?", vec!["adb".into(),"shell".into(),"twrp".into(),"wipe".into(),"cache".into()]);
+                        }
+                        if btn(ui, "Wipe dalvik").clicked() {
+                            self.ask("Wipe dalvik/art cache?", vec!["adb".into(),"shell".into(),"twrp".into(),"wipe".into(),"dalvik".into()]);
+                        }
+                        if btn(ui, "Wipe data (factory reset)").clicked() {
+                            self.ask("WIPE DATA? Kabeh data user lan aplikasi ilang!",
+                                vec!["adb".into(),"shell".into(),"twrp".into(),"wipe".into(),"data".into()]);
+                        }
+                    });
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Info mount + storage").clicked() {
+                            self.run_sh("adb shell mount | grep -E ' /data | /system | /sdcard '; adb shell df -h /data /sdcard");
+                        }
+                        if btn(ui, "Log recovery").clicked() {
+                            self.run_sh("adb shell tail -50 /tmp/recovery.log 2>/dev/null || adb shell ls /tmp/*.log");
+                        }
+                    });
+                    ui.label("Catetan: twrp CLI mung jalan nek HP wis nang TWRP lan adb kedeteksi (state: recovery).");
                 }
             });
             let _ = &self.status;
