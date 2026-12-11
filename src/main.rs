@@ -135,7 +135,7 @@ fn draw_icon(p: &egui::Painter, rect: egui::Rect, t: Tab, c: Color32) {
 }
 fn brand_card(ui: &mut egui::Ui, t: Tab, selected: bool) -> bool {
     let c = tab_color(t);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(96.0, 86.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(84.0, 82.0), egui::Sense::click());
     let p = ui.painter();
     let fill = if selected { Color32::from_rgb(c.r()/3+24, c.g()/3+24, c.b()/3+24) } else if resp.hovered() { CARD } else { PANEL };
     p.rect_filled(rect, 12.0, fill);
@@ -214,7 +214,7 @@ impl eframe::App for App {
                 if self.running { ui.spinner(); ui.label(RichText::new("mlaku...").color(ORANGE)); }
             });
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for t in [Tab::Perangkat, Tab::Samsung, Tab::Adb, Tab::Fastboot, Tab::Mtk, Tab::Edl, Tab::Twrp] {
                     if brand_card(ui, t, self.tab == t) { self.tab = t; }
                 }
