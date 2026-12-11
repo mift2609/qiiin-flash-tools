@@ -333,6 +333,20 @@ impl eframe::App for App {
                     if btn(ui, "fastboot devices").clicked() { self.run(vec!["fastboot".into(),"devices".into()]); }
                     if btn(ui, "lsusb").clicked() { self.run(vec!["lsusb".into()]); }
                     ui.separator();
+                    ui.label(RichText::new("Layar HP nang laptop (scrcpy)").strong().color(TXT));
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Bukak scrcpy").clicked() {
+                            self.run_sh("command -v scrcpy >/dev/null && adb get-state && nohup scrcpy >/dev/null 2>&1 & echo 'scrcpy dibukak'");
+                        }
+                        if btn(ui, "scrcpy virtual display / DeX").clicked() {
+                            self.run_sh("command -v scrcpy >/dev/null && adb get-state && nohup scrcpy --new-display=1280x800 >/dev/null 2>&1 & echo 'scrcpy virtual display 1280x800 dibukak'");
+                        }
+                        if btn(ui, "Cek scrcpy + perangkat").clicked() {
+                            self.run_sh("which scrcpy; scrcpy --version | head -1; adb devices");
+                        }
+                    });
+                    ui.label("Virtual display kanggo mode desktop/DeX; HP kudu kedeteksi adb (USB debugging urip).");
+                    ui.separator();
                     ui.label(RichText::new("Status tool").strong().color(TXT));
                     ui.horizontal_wrapped(|ui| {
                         for (n, ok) in [("adb", tool_ok("adb")), ("fastboot", tool_ok("fastboot")),
@@ -560,6 +574,39 @@ impl eframe::App for App {
                             self.run_sh("adb shell tail -50 /tmp/recovery.log 2>/dev/null || adb shell ls /tmp/*.log");
                         }
                     });
+                    ui.separator();
+                    ui.label(RichText::new("Install Magisk (root)").strong().color(TXT));
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Install Magisk (push + twrp install)").clicked() {
+                            if let Some(f) = self.pick("Pilih Magisk APK/ZIP", &["apk","zip"]) {
+                                self.ask("INSTALL MAGISK? HP bakal root. File di-push dadi Magisk.zip banjur twrp install.",
+                                    vec!["bash".into(),"-lc".into(),format!("adb push '{f}' /sdcard/Magisk.zip && adb shell twrp install /sdcard/Magisk.zip")]);
+                            }
+                        }
+                        if btn(ui, "Install Magisk (sideload)").clicked() {
+                            if let Some(f) = self.pick("Pilih Magisk APK/ZIP", &["apk","zip"]) {
+                                self.ask("SIDELOAD MAGISK? HP kudu mode sideload nang TWRP (Advanced > ADB Sideload).",
+                                    vec!["adb".into(),"sideload".into(),f]);
+                            }
+                        }
+                    });
+                    ui.label("Sakwise install, reboot system; bukak aplikasi Magisk kanggo ngrampungke setup root.");
+                    ui.separator();
+                    ui.label(RichText::new("Skip Setup Wizard").strong().color(TXT));
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Skip setup (adb, HP urip)").clicked() {
+                            self.ask("SKIP SETUP WIZARD liwat adb? device_provisioned + user_setup_complete diset 1.",
+                                vec!["bash".into(),"-lc".into(),
+                                "adb shell settings put global device_provisioned 1; adb shell settings put secure user_setup_complete 1; adb shell settings get global device_provisioned; adb shell settings get secure user_setup_complete".into()]);
+                        }
+                        if btn(ui, "Skip setup (TWRP, edit flag data)").clicked() {
+                            self.ask("SKIP SETUP WIZARD liwat TWRP? Mount /data banjur edit flag provisioned nang settings xml.",
+                                vec!["bash".into(),"-lc".into(),
+                                "adb shell twrp mount data; adb shell 'for f in /data/system/users/0/settings_global.xml /data/system/users/0/settings_secure.xml; do if [ -f $f ]; then sed -i \"s/name=\\\"device_provisioned\\\" value=\\\"0\\\"/name=\\\"device_provisioned\\\" value=\\\"1\\\"/; s/name=\\\"user_setup_complete\\\" value=\\\"0\\\"/name=\\\"user_setup_complete\\\" value=\\\"1\\\"/\" $f; echo \"$f diedit\"; else echo \"$f ora ana\"; fi; done'".into()]);
+                        }
+                    });
+                    ui.label("Cara adb kanggo HP sing wis urip; cara TWRP kanggo sakdurunge boot pertama. Nek flag durung ana nang xml, boot sepisan dhisik banjur nganggo cara adb.");
+                    ui.separator();
                     ui.label("Catetan: twrp CLI mung jalan nek HP wis nang TWRP lan adb kedeteksi (state: recovery).");
                 }
             });
