@@ -363,7 +363,10 @@ impl eframe::App for App {
                 Tab::Samsung => {
                     ui.label("Flash Samsung full paket BL/AP/CP/CSC nganggo Brokkr Flash (pengganti Odin).");
                     if btn(ui, "Bukak Brokkr Flash").clicked() {
-                        self.run_sh("nohup ~/.local/bin/Brokkr.AppImage >/dev/null 2>&1 & echo 'Brokkr dibukak'");
+                        // Brokkr (Qt) ora nduwe plugin wayland: paksa xcb/XWayland.
+                        // Error aja dibuwang /dev/null — simpen log lan verifikasi proses
+                        // beneran mlaku ben status nang log ora ngapusi.
+                        self.run_sh("mkdir -p ~/.cache/qiiin-flash-tools; export QT_QPA_PLATFORM=xcb; export DISPLAY=${DISPLAY:-:0}; if pgrep -x Brokkr.AppImage >/dev/null; then echo \"Brokkr wis mlaku\"; else setsid ~/.local/bin/Brokkr.AppImage >~/.cache/qiiin-flash-tools/brokkr.log 2>&1 </dev/null & sleep 3; if pgrep -x Brokkr.AppImage >/dev/null; then echo \"Brokkr kebuka (proses mlaku)\"; else echo \"Brokkr GAGAL kebuka, isi log:\"; cat ~/.cache/qiiin-flash-tools/brokkr.log; exit 1; fi; fi");
                     }
                     ui.label("HP mlebu Download Mode dhisik: mateni, pencet Vol+ + Vol- banjur colok USB.");
                 }
