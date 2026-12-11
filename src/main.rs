@@ -83,7 +83,7 @@ fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let c = cur();
     ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE).size(14.0))
         .fill(Color32::from_rgb(c.r()/2+30, c.g()/2+30, c.b()/2+30))
-        .stroke(Stroke::new(1.0, c)).corner_radius(8.0)
+        .stroke(Stroke::new(1.0, c)).rounding(8.0)
         .min_size(egui::vec2(0.0, 32.0)))
 }
 fn tab_color(t: Tab) -> Color32 { match t {
@@ -138,7 +138,7 @@ fn brand_card(ui: &mut egui::Ui, t: Tab, selected: bool) -> bool {
     let p = ui.painter();
     let fill = if selected { Color32::from_rgb(c.r()/3+24, c.g()/3+24, c.b()/3+24) } else if resp.hovered() { CARD } else { PANEL };
     p.rect_filled(rect, 12.0, fill);
-    p.rect_stroke(rect, 12.0, Stroke::new(if selected {2.5} else {1.0}, if selected {c} else {Color32::from_rgb(52,58,72)}), egui::StrokeKind::Inside);
+    p.rect_stroke(rect, 12.0, Stroke::new(if selected {2.5} else {1.0}, if selected {c} else {Color32::from_rgb(52,58,72)}));
     draw_icon(p, egui::Rect::from_min_size(egui::pos2(rect.center().x-20.0, rect.top()+4.0), egui::vec2(40.0, 40.0)), t, c);
     p.text(egui::pos2(rect.center().x, rect.bottom()-26.0), egui::Align2::CENTER_CENTER,
         tab_name(t), egui::FontId::proportional(14.0), TXT);
@@ -195,7 +195,7 @@ impl eframe::App for App {
             if !open { self.confirm = None; }
         }
 
-        egui::TopBottomPanel::top("tabs").frame(egui::Frame::new().fill(PANEL).inner_margin(12.0)).show(ctx, |ui| {
+        egui::TopBottomPanel::top("tabs").frame(egui::Frame::none().fill(PANEL).inner_margin(12.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 // Logo: kotak oren + petir + Q
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
@@ -230,7 +230,7 @@ impl eframe::App for App {
             });
         });
 
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(14.0)).show(ctx, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(14.0)).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
                 Tab::Perangkat => {
                     ui.label("Cek perangkat sing nyambung:");
@@ -247,7 +247,7 @@ impl eframe::App for App {
                             ("mtkclient", tool_ok("mtk")), ("edl", tool_ok("edl")),
                             ("Brokkr", std::path::Path::new(&format!("{}/.local/bin/Brokkr.AppImage", std::env::var("HOME").unwrap_or_default())).exists())] {
                             let c = if ok { Color32::from_rgb(46,160,67) } else { Color32::from_rgb(192,57,43) };
-                            egui::Frame::new().fill(CARD).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10,6))
+                            egui::Frame::none().fill(CARD).rounding(8.0).inner_margin(egui::Margin::symmetric(10.0,6.0))
                                 .stroke(Stroke::new(1.0, c)).show(ui, |ui| {
                                     ui.label(RichText::new(format!("{n}: {}", if ok {"OK"} else {"durung"})).color(c).strong());
                                 });
