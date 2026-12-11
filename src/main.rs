@@ -1,5 +1,6 @@
 use eframe::egui;
-use std::io::{BufRead, BufReader};
+use std::io::Read;
+use std::time::Instant;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
@@ -8,7 +9,10 @@ enum Tab { Perangkat, Samsung, Adb, Fastboot, Mtk, Edl, Twrp }
 
 struct App {
     tab: Tab,
-    log: String,
+    log: Vec<String>,
+    started: Option<Instant>,
+    last_output: Option<Instant>,
+    last_result: String,
     rx: Receiver<String>,
     tx: Sender<String>,
     running: bool,
@@ -20,42 +24,44 @@ struct App {
 impl App {
     fn new() -> Self {
         let (tx, rx) = channel();
-        Self { tab: Tab::Perangkat, log: "QiiiN Flash Tools siap. Ora ana sing di-flash tanpa konfirmasi.\n".into(),
+        Self { tab: Tab::Perangkat, log: vec!["QiiiN Flash Tools siap. Ora ana sing di-flash tanpa konfirmasi.".into()],
+            started: None, last_output: None, last_result: String::new(),
             rx, tx, running: false, partition: "boot".into(), confirm: None, status: String::new() }
     }
     fn run(&mut self, args: Vec<String>) {
-        if self.running { self.log.push_str("Isih ana perintah mlaku, enteni dhisik.\n"); return; }
-        self.log.push_str(&format!("$ {}\n", args.join(" ")));
+        if self.running { self.log.push("Isih ana perintah mlaku, enteni dhisik.".into()); return; }
+        self.log.push(format!("$ {}", args.join(" ")));
         self.running = true;
+        self.started = Some(Instant::now());
+        self.last_output = Some(Instant::now());
+        self.last_result.clear();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             match Command::new(&args[0]).args(&args[1..])
                 .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
                 Ok(mut child) => {
                     let mut handles = vec![];
-                    if let Some(out) = child.stdout.take() {
-                        let t = tx.clone();
-                        handles.push(std::thread::spawn(move || {
-                            for l in BufReader::new(out).lines().map_while(Result::ok) { let _ = t.send(l); }
-                        }));
-                    }
-                    if let Some(err) = child.stderr.take() {
-                        let t = tx.clone();
-                        handles.push(std::thread::spawn(move || {
-                            for l in BufReader::new(err).lines().map_while(Result::ok) { let _ = t.send(l); }
-                        }));
-                    }
+                    if let Some(out) = child.stdout.take() { handles.push(spawn_reader(out, tx.clone())); }
+                    if let Some(err) = child.stderr.take() { handles.push(spawn_reader(err, tx.clone())); }
                     let st = child.wait();
                     for h in handles { let _ = h.join(); }
-                    let _ = tx.send(format!("[rampung: {}]", st.map(|s| s.to_string()).unwrap_or_else(|e| e.to_string())));
+                    let code = st.as_ref().ok().and_then(|s| s.code()).unwrap_or(-1);
+                    let _ = tx.send(format!("[{}: {}]", if code == 0 { "rampung" } else { "gagal" },
+                        st.map(|s| s.to_string()).unwrap_or_else(|e| e.to_string())));
+                    let _ = tx.send(format!("\u{1}DONE:{code}"));
+                    return;
                 }
-                Err(e) => { let _ = tx.send(format!("[gagal: {e}]")); }
+                Err(e) => {
+                    let _ = tx.send(format!("[gagal: {e}]"));
+                    let _ = tx.send("\u{1}DONE:-1".into());
+                }
             }
-            let _ = tx.send("\u{1}DONE".into());
         });
     }
     fn run_sh(&mut self, script: &str) {
-        self.run(vec!["bash".into(), "-lc".into(), script.into()]);
+        // stdbuf: output ora ditahan buffer, log metu baris per baris
+        let q = script.replace('\'', "'\\''");
+        self.run(vec!["bash".into(), "-lc".into(), format!("stdbuf -oL -eL bash -lc '{q}'")]);
     }
     fn ask(&mut self, msg: &str, args: Vec<String>) {
         self.confirm = Some((format!("{msg}\n\nPerintah: {}", args.join(" ")), args));
@@ -67,6 +73,36 @@ impl App {
     }
 }
 
+
+/// Waca output per chunk, pecah nang \r lan \n ben progress adb push
+/// (sing nganggo \r, dudu newline) langsung katon nang log.
+fn spawn_reader<R: Read + Send + 'static>(mut r: R, tx: Sender<String>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        let mut cur: Vec<u8> = Vec::new();
+        let mut emit = |cur: &mut Vec<u8>, tx: &Sender<String>| {
+            if cur.is_empty() { return; }
+            let line = String::from_utf8_lossy(cur).trim_end().to_string();
+            cur.clear();
+            if line.trim().is_empty() { return; }
+            // Baris progress (persen) ditandhani ben nimpa baris progress sadurunge
+            if line.contains('%') { let _ = tx.send(format!("\u{2}{line}")); }
+            else { let _ = tx.send(line); }
+        };
+        loop {
+            match r.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    for &b in &buf[..n] {
+                        if b == b'\n' || b == b'\r' { emit(&mut cur, &tx); }
+                        else { cur.push(b); }
+                    }
+                }
+            }
+        }
+        emit(&mut cur, &tx);
+    })
+}
 
 // ---- Tema gelap profesional ----
 use egui::{Color32, RichText, Stroke};
@@ -172,10 +208,26 @@ fn tool_ok(name: &str) -> bool {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
         while let Ok(line) = self.rx.try_recv() {
-            if line == "\u{1}DONE" { self.running = false; }
-            else { self.log.push_str(&line); self.log.push('\n'); }
+            if let Some(code) = line.strip_prefix("\u{1}DONE:") {
+                self.running = false;
+                let dur = self.started.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                self.last_result = if code == "0" {
+                    format!("RAMPUNG ({}:{:02})", dur / 60, dur % 60)
+                } else {
+                    format!("GAGAL, exit {code} ({}:{:02})", dur / 60, dur % 60)
+                };
+            } else if let Some(prog) = line.strip_prefix('\u{2}') {
+                self.last_output = Some(Instant::now());
+                if self.log.last().map(|l| l.contains('%')).unwrap_or(false) {
+                    *self.log.last_mut().unwrap() = prog.to_string();
+                } else { self.log.push(prog.to_string()); }
+            } else {
+                self.last_output = Some(Instant::now());
+                self.log.push(line);
+            }
+            if self.log.len() > 5000 { self.log.drain(..1000); }
         }
-        if self.running { ctx.request_repaint(); }
+        if self.running { ctx.request_repaint_after(std::time::Duration::from_millis(250)); }
         apply_theme(ctx);
         set_cur(tab_color(self.tab));
 
@@ -211,7 +263,15 @@ impl eframe::App for App {
                     ui.label(RichText::new("QiiiN Flash Tools").size(24.0).strong().color(TXT));
                     ui.label(RichText::new("Samsung  -  MediaTek  -  Qualcomm EDL  -  Xiaomi  -  ADB/Fastboot").size(12.0).color(MUTED));
                 });
-                if self.running { ui.spinner(); ui.label(RichText::new("mlaku...").color(ORANGE)); }
+                if self.running {
+                    ui.spinner();
+                    let d = self.started.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                    ui.label(RichText::new(format!("lagi mlaku {}:{:02}", d / 60, d % 60)).color(ORANGE).strong());
+                } else if !self.last_result.is_empty() {
+                    let ok = self.last_result.starts_with("RAMPUNG");
+                    ui.label(RichText::new(&self.last_result)
+                        .color(if ok { Color32::from_rgb(46,200,90) } else { Color32::from_rgb(235,80,70) }).strong());
+                }
             });
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
@@ -221,13 +281,44 @@ impl eframe::App for App {
             });
         });
 
-        egui::TopBottomPanel::bottom("log").resizable(true).default_height(220.0).show(ctx, |ui| {
+        // Panel log gedhe nang kanan, full-height
+        egui::SidePanel::right("log").resizable(true).default_width(560.0).min_width(320.0)
+            .frame(egui::Frame::none().fill(Color32::from_rgb(10,12,16)).inner_margin(10.0))
+            .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Log:");
+                ui.label(RichText::new("Log lengkap").size(16.0).strong().color(TXT));
                 if btn(ui, "Resiki log").clicked() { self.log.clear(); }
+                if btn(ui, "Salin log").clicked() {
+                    ui.ctx().copy_text(self.log.join("\n"));
+                }
             });
-            egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut self.log).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+            if self.running {
+                let d = self.started.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                let idle = self.last_output.map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new(format!("Lagi mlaku {}:{:02} - output pungkasan {} dtk kepungkur",
+                        d / 60, d % 60, idle)).color(ORANGE).strong());
+                });
+                if idle >= 60 {
+                    ui.label(RichText::new("PERINGATAN: ora ana output anyar 60+ dtk. Isa macet, isa uga lagi proses abot (install/backup). Aja cabut kabel dhisik.")
+                        .color(Color32::from_rgb(255,180,60)).strong());
+                }
+            } else if !self.last_result.is_empty() {
+                let ok = self.last_result.starts_with("RAMPUNG");
+                ui.label(RichText::new(&self.last_result)
+                    .color(if ok { Color32::from_rgb(46,200,90) } else { Color32::from_rgb(235,80,70) })
+                    .size(15.0).strong());
+            }
+            ui.separator();
+            egui::ScrollArea::both().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+                for line in &self.log {
+                    let c = if line.starts_with("[rampung") { Color32::from_rgb(46,200,90) }
+                        else if line.starts_with("[gagal") { Color32::from_rgb(235,80,70) }
+                        else if line.starts_with('$') { ORANGE }
+                        else { Color32::from_rgb(200,208,220) };
+                    ui.add(egui::Label::new(RichText::new(line).monospace().size(12.0).color(c)).selectable(true));
+                }
             });
         });
 
@@ -482,7 +573,8 @@ fn yn(b: bool) -> &'static str { if b { "OK" } else { "--" } }
 fn main() -> eframe::Result {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([860.0, 640.0])
+            .with_inner_size([1320.0, 800.0])
+            .with_min_inner_size([1020.0, 600.0])
             .with_app_id("qiiin-flash-tools"),
         ..Default::default()
     };
