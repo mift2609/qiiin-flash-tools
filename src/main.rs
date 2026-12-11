@@ -19,6 +19,8 @@ struct App {
     partition: String,
     confirm: Option<(String, Vec<String>)>, // (pesan, perintah)
     status: String,
+    samsung: [Option<String>; 5], // BL, AP, CP, CSC, USERDATA
+    samsung_reboot: bool,
 }
 
 impl App {
@@ -26,7 +28,8 @@ impl App {
         let (tx, rx) = channel();
         Self { tab: Tab::Perangkat, log: vec!["QiiiN Flash Tools siap. Ora ana sing di-flash tanpa konfirmasi.".into()],
             started: None, last_output: None, last_result: String::new(),
-            rx, tx, running: false, partition: "boot".into(), confirm: None, status: String::new() }
+            rx, tx, running: false, partition: "boot".into(), confirm: None, status: String::new(),
+            samsung: [None, None, None, None, None], samsung_reboot: true }
     }
     fn run(&mut self, args: Vec<String>) {
         if self.running { self.log.push("Isih ana perintah mlaku, enteni dhisik.".into()); return; }
@@ -65,6 +68,20 @@ impl App {
     }
     fn ask(&mut self, msg: &str, args: Vec<String>) {
         self.confirm = Some((format!("{msg}\n\nPerintah: {}", args.join(" ")), args));
+    }
+    /// Perintah odin4 saka slot Samsung sing keisi; None nek kabeh kosong.
+    fn odin4_args(&self, check_only: bool) -> Option<Vec<String>> {
+        let flags = ["-b", "-a", "-c", "-s", "-u"];
+        let mut args = vec!["odin4".to_string()];
+        let mut any = false;
+        for (i, f) in self.samsung.iter().enumerate() {
+            if let Some(path) = f { args.push(flags[i].into()); args.push(path.clone()); any = true; }
+        }
+        if !any { return None; }
+        args.push("--verbose".into());
+        if check_only { args.push("--check-only".into()); }
+        else if self.samsung_reboot { args.push("--reboot".into()); }
+        Some(args)
     }
     fn pick(&self, title: &str, exts: &[&str]) -> Option<String> {
         rfd::FileDialog::new().set_title(title)
@@ -136,7 +153,7 @@ fn tab_name(t: Tab) -> &'static str { match t {
     Tab::Fastboot => "Fastboot", Tab::Mtk => "MediaTek", Tab::Edl => "Qualcomm EDL", Tab::Twrp => "Recovery/TWRP",
 }}
 fn tab_sub(t: Tab) -> &'static str { match t {
-    Tab::Perangkat => "deteksi USB", Tab::Samsung => "Brokkr / Odin", Tab::Adb => "sideload + APK",
+    Tab::Perangkat => "deteksi USB", Tab::Samsung => "flash Odin native", Tab::Adb => "sideload + APK",
     Tab::Fastboot => "flash partisi", Tab::Mtk => "mtkclient BROM", Tab::Edl => "mode 9008", Tab::Twrp => "flash via recovery",
 }}
 /// Ikon generik digambar painter: HP + petir / chip, warna kategori.
@@ -350,6 +367,7 @@ impl eframe::App for App {
                     ui.label(RichText::new("Status tool").strong().color(TXT));
                     ui.horizontal_wrapped(|ui| {
                         for (n, ok) in [("adb", tool_ok("adb")), ("fastboot", tool_ok("fastboot")),
+                            ("odin4", tool_ok("odin4")),
                             ("mtkclient", tool_ok("mtk")), ("edl", tool_ok("edl")),
                             ("Brokkr", std::path::Path::new(&format!("{}/.local/bin/Brokkr.AppImage", std::env::var("HOME").unwrap_or_default())).exists())] {
                             let c = if ok { Color32::from_rgb(46,160,67) } else { Color32::from_rgb(192,57,43) };
@@ -361,7 +379,70 @@ impl eframe::App for App {
                     });
                 }
                 Tab::Samsung => {
-                    ui.label("Flash Samsung full paket BL/AP/CP/CSC nganggo Brokkr Flash (pengganti Odin).");
+                    ui.label(RichText::new("Flash Samsung native (kaya Odin/Brokkr, tanpa mbukak app liya)").strong().color(TXT));
+                    ui.label(format!("Mesin flash: odin4 (open source) — {}",
+                        if tool_ok("odin4") { "wis keinstall" } else { "DURUNG keinstall" }));
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Deteksi Download Mode").clicked() {
+                            self.run_sh("echo '== odin4 =='; odin4 -l; echo '== USB Samsung =='; lsusb | grep -i 04e8 || echo 'ora ana Samsung nang USB'; echo '== heimdall =='; heimdall detect 2>&1 || true");
+                        }
+                        if !tool_ok("odin4") && btn(ui, "Install odin4 (GitHub)").clicked() {
+                            self.run_sh("mkdir -p ~/.local/bin /tmp/odin4-dl && cd /tmp/odin4-dl && gh release download -R Llucs/odin4 -p 'odin4_x86_64_*' --clobber && install -m755 odin4_x86_64_* ~/.local/bin/odin4 && odin4 -v");
+                        }
+                    });
+                    ui.label("HP mlebu Download Mode dhisik: mateni, pencet Vol+ + Vol- banjur colok USB, pencet Vol+ kanggo neruske.");
+                    ui.separator();
+                    ui.label(RichText::new("Slot firmware (.tar / .tar.md5)").strong().color(TXT));
+                    for (i, (slot, ket)) in [("BL", "bootloader"), ("AP", "system utama, paling gedhe"),
+                        ("CP", "modem"), ("CSC", "CSC = wipe data, HOME_CSC = data tetep"),
+                        ("USERDATA", "opsional")].iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            egui::Frame::none().fill(CARD).rounding(8.0)
+                                .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                                .stroke(Stroke::new(1.0, tab_color(Tab::Samsung))).show(ui, |ui| {
+                                    ui.label(RichText::new(*slot).strong().color(TXT));
+                                });
+                            let name = self.samsung[i].as_ref()
+                                .map(|p| std::path::Path::new(p).file_name()
+                                    .map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone()))
+                                .unwrap_or_else(|| format!("(kosong — {ket})"));
+                            ui.label(RichText::new(name).color(
+                                if self.samsung[i].is_some() { TXT } else { MUTED }));
+                            if btn(ui, "Pilih file").clicked() {
+                                if let Some(f) = self.pick(&format!("Pilih file {slot}"), &["md5", "tar"]) {
+                                    self.samsung[i] = Some(f);
+                                }
+                            }
+                            if self.samsung[i].is_some() && btn(ui, "Resiki").clicked() {
+                                self.samsung[i] = None;
+                            }
+                        });
+                    }
+                    ui.checkbox(&mut self.samsung_reboot, "Reboot HP sakwise flash rampung");
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui| {
+                        if btn(ui, "Priksa dhisik (tanpa flash)").clicked() {
+                            match self.odin4_args(true) {
+                                Some(args) => self.run(args),
+                                None => self.log.push("Slot isih kosong kabeh, pilih file dhisik.".into()),
+                            }
+                        }
+                        if btn(ui, "FLASH SAIKI").clicked() {
+                            match self.odin4_args(false) {
+                                Some(args) => {
+                                    let daftar: Vec<String> = ["BL","AP","CP","CSC","USERDATA"].iter().enumerate()
+                                        .filter_map(|(i, s)| self.samsung[i].as_ref().map(|p| format!("{s}: {p}")))
+                                        .collect();
+                                    self.ask(&format!("FLASH SAMSUNG?\n{}\n\nHP kudu nang Download Mode, kabel aja dicabut nganti rampung. CSC (dudu HOME_CSC) bakal wipe data!",
+                                        daftar.join("\n")), args);
+                                }
+                                None => self.log.push("Slot isih kosong kabeh, pilih file dhisik.".into()),
+                            }
+                        }
+                    });
+                    ui.label("Priksa dhisik = validasi PIT + file tanpa flash. Log flash metu lengkap nang panel kanan.");
+                    ui.separator();
+                    ui.label(RichText::new("Cadangan").strong().color(TXT));
                     if btn(ui, "Bukak Brokkr Flash").clicked() {
                         // Brokkr (Qt) ora nduwe plugin wayland: paksa xcb/XWayland.
                         // Error aja dibuwang /dev/null — simpen log lan verifikasi proses
