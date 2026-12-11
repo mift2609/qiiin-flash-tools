@@ -196,6 +196,30 @@ impl eframe::App for App {
                         if ui.button("Reboot fastbootd").clicked() { self.run(vec!["fastboot".into(),"reboot".into(),"fastboot".into()]); }
                     });
                     ui.separator();
+                    ui.label("Format data (kabeh data user ilang!):");
+                    ui.horizontal(|ui| {
+                        if ui.button("🧹 Format data (fastboot -w)").clicked() {
+                            self.ask("FORMAT DATA? Kabeh data user HP ilang!",
+                                vec!["fastboot".into(),"-w".into()]);
+                        }
+                        if ui.button("Erase userdata + metadata").clicked() {
+                            self.ask("ERASE userdata + metadata? Kabeh data user ilang!",
+                                vec!["bash".into(),"-lc".into(),"fastboot erase userdata; fastboot erase metadata".into()]);
+                        }
+                    });
+                    ui.separator();
+                    ui.label("Xiaomi (fastboot):");
+                    ui.horizontal(|ui| {
+                        if ui.button("Cek status unlock").clicked() {
+                            self.run_sh("fastboot getvar unlocked; fastboot getvar product; fastboot getvar anti");
+                        }
+                        if ui.button("Reboot EDL (oem edl)").clicked() {
+                            self.ask("Reboot menyang mode EDL 9008?",
+                                vec!["fastboot".into(),"oem".into(),"edl".into()]);
+                        }
+                    });
+                    ui.label("Unlock Xiaomi resmi tetep liwat Mi Unlock + akun Mi; tool iki kanggo flash fastboot sakwise unlock.");
+                    ui.separator();
                     ui.label("Bootloader (data ilang kabeh!):");
                     ui.horizontal(|ui| {
                         if ui.button("🔓 Unlock (flashing unlock)").clicked() {
@@ -220,6 +244,16 @@ impl eframe::App for App {
                     if ui.button("Print GPT (HP BROM/preloader)").clicked() {
                         self.ask("Maca GPT saka HP MediaTek?", vec!["mtk".into(),"printgpt".into()]);
                     }
+                    if ui.button("🧹 Format data MTK (erase userdata+metadata)").clicked() {
+                        self.ask("FORMAT DATA MediaTek? Kabeh data user ilang!",
+                            vec!["bash".into(),"-lc".into(),"mtk e userdata,metadata".into()]);
+                    }
+                    if ui.button("Backup partisi (pilih folder)").clicked() {
+                        if let Some(d) = rfd::FileDialog::new().set_title("Folder backup").pick_folder() {
+                            self.ask("Backup kabeh partisi MTK menyang folder iki?",
+                                vec!["mtk".into(),"rl".into(),d.to_string_lossy().into_owned()]);
+                        }
+                    }
                     ui.label("HP MediaTek: mateni, colok USB karo pencet Vol+ / Vol- nganti kedeteksi.");
                 }
                 Tab::Edl => {
@@ -233,6 +267,13 @@ impl eframe::App for App {
                     if ui.button("edl --help").clicked() { self.run(vec!["edl".into(),"--help".into()]); }
                     if ui.button("Info chip EDL (printgpt)").clicked() {
                         self.ask("Maca info saka HP mode EDL 9008?", vec!["edl".into(),"printgpt".into()]);
+                    }
+                    if ui.button("Reset saka EDL").clicked() {
+                        self.ask("Reset HP saka mode EDL?", vec!["edl".into(),"reset".into()]);
+                    }
+                    if ui.button("🧹 Format data EDL (erase userdata)").clicked() {
+                        self.ask("FORMAT DATA liwat EDL? Kabeh data user ilang!",
+                            vec!["bash".into(),"-lc".into(),"edl e userdata; edl e metadata".into()]);
                     }
                     ui.label("Butuh firehose loader sing cocog karo HP kanggo flash EDL.");
                 }
