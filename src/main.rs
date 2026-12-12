@@ -138,7 +138,7 @@ impl App {
         let (tx, rx) = channel();
         Self {
             tab: Tab::Perangkat,
-            log: vec!["QiiiN Flash Tools 0.2 siap. Tidak ada yang di-flash tanpa konfirmasi.".into()],
+            log: vec!["QiiiN Flash Tools 0.2.1 siap. Tidak ada yang di-flash tanpa konfirmasi.".into()],
             last_progress: false,
             started: None,
             last_output: None,
