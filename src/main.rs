@@ -1347,7 +1347,8 @@ mod tests {
         // folder kosong jatuh ke ~/tarik-twrp, bukan error
         let f = app.fill("edl e {folder}").unwrap();
         assert!(f.contains("/tarik-twrp"), "{f}");
-        assert!(app.fill("edl e {file}").is_err());
+        app.file = None;
+        assert!(app.fill("edl w {part} {file}").is_err());
         assert!(app.fill("{raw}").is_err()); // text kosong
         app.text = "0x1000 64".into();
         assert_eq!(app.fill("edl peekhex {text}").unwrap(), "edl peekhex '0x1000 64'");
