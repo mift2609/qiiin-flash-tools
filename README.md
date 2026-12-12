@@ -29,9 +29,9 @@ aksi berbahaya (flash/erase/unlock/wipe) selalu minta konfirmasi keras dulu.
 - **Unlock / Lock** — fastboot: status unlock/slot/anti-rollback, unlock/lock,
   `oem unlock`, `oem edl`, `-w` format data, erase userdata+metadata; hapus
   pola/PIN lewat TWRP (data user selamat); enable ADB; skip Setup Wizard
-  (adb atau edit XML di TWRP); **Siapke ADB saka TWRP** (tanam kunci ADB
-  laptop + adb_enabled + persist usb mtp,adb + skip setup, gagal = exit
-  non-zero, tidak mengaku "rampung"); tweak demo mode + disable OTA Samsung
+  (adb atau edit XML di TWRP); **Siapkan ADB dari TWRP** (tanam kunci ADB
+  laptop + adb_enabled + persist usb mtp,adb + lewati setup, gagal = exit
+  non-zero, tidak mengaku "selesai"); tweak demo mode + matikan OTA Samsung
 - **Partition Mgr** — `fastboot getvar all`, daftar partisi via adb root,
   tipe + ukuran + slot, flash/erase partisi, baca/tulis partisi via `dd`,
   ganti slot a/b, TWRP CLI (install ZIP, push, mount info, log recovery,
