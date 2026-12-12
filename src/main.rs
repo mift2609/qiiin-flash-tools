@@ -138,7 +138,7 @@ impl App {
         let (tx, rx) = channel();
         Self {
             tab: Tab::Perangkat,
-            log: vec!["QiiiN Flash Tools 0.2.1 siap. Tidak ada yang di-flash tanpa konfirmasi.".into()],
+            log: vec!["QiiiN Flash Tools 0.2.2 siap. Tidak ada yang di-flash tanpa konfirmasi.".into()],
             last_progress: false,
             started: None,
             last_output: None,
@@ -196,7 +196,15 @@ impl App {
                 let v = match key {
                     "part" => (!self.partition.trim().is_empty()).then(|| self.partition.clone()),
                     "file" => self.file.clone(),
-                    "folder" => self.folder.clone(),
+                    // folder belum dipilih = pakai ~/tarik-twrp (dibuat otomatis)
+                    "folder" => Some(match &self.folder {
+                        Some(p) => p.clone(),
+                        None => {
+                            let d = format!("{}/tarik-twrp", home());
+                            let _ = std::fs::create_dir_all(&d);
+                            d
+                        }
+                    }),
                     "twrp" => self.twrp_img.clone(),
                     "text" => (!self.text.trim().is_empty()).then(|| self.text.clone()),
                     _ => None,
@@ -1214,6 +1222,7 @@ impl App {
         file_row(ui, "File image", &mut self.file, &["img", "bin", "zip", "tar"]);
         folder_row(ui, "Folder", &mut self.folder);
         text_row(ui, "Partisi (restore tunggal)", &mut self.partition, "boot / super");
+        hint(ui, "Folder kosong = otomatis disimpan ke ~/tarik-twrp.");
         self.ctl(ui, &[
             a("Backup semua partisi MTK", "mtk {loader} rl {folder}", KONF, "BACKUP semua partisi MTK ke folder?"),
             a("Backup semua partisi EDL", "edl {loader} rl {folder}", KONF, "BACKUP semua partisi Qualcomm ke folder?"),
@@ -1229,6 +1238,7 @@ impl App {
             a("Backup TWRP (SDBM)", "adb shell twrp backup SDBM", KONF, "BACKUP SDBM (system+data+boot+modem) lewat TWRP? Butuh ruang banyak."),
             a("Daftar backup di HP", "adb shell 'ls -R /sdcard/TWRP/BACKUPS 2>/dev/null || echo \"tidak ada folder backup\"'", AMAN, ""),
             a("Restore backup terbaru", "set -o pipefail; B=$(adb shell ls -t /sdcard/TWRP/BACKUPS/*/* 2>/dev/null | head -1 | tr -d '\\r'); echo \"restore: $B\"; [ -n \"$B\" ] || { echo 'tidak ada backup'; exit 1; }; adb shell twrp restore \"$B\"", HARD, "RESTORE backup terbaru? Data sekarang tertimpa."),
+            a("Tarik backup TWRP terbaru → laptop", "set -o pipefail; B=$(adb shell 'ls -td /sdcard/TWRP/BACKUPS/*/* 2>/dev/null | head -1' | tr -d '\\r'); [ -n \"$B\" ] || { echo 'tidak ada backup di /sdcard/TWRP/BACKUPS'; exit 1; }; echo \"backup: $B\"; du -sh \"$B\"; adb pull -a \"$B\" {folder}", KONF, "TARIK backup TWRP terbaru ke folder laptop? (folder kosong = otomatis ~/tarik-twrp; -a simpan timestamp)"),
             a("Tarik /sdcard → folder", "adb pull /sdcard {folder}", KONF, "TARIK seluruh /sdcard ke folder laptop?"),
         ]);
         group(ui, "Verifikasi", "md5");
@@ -1334,7 +1344,10 @@ mod tests {
         assert!(!out.contains("--loader"), "{out}");
         app.loader = Some("/x/fh.mbn".into());
         assert!(app.fill("edl {loader} printgpt").unwrap().contains("--loader '/x/fh.mbn'"));
-        assert!(app.fill("edl e {folder}").is_err());
+        // folder kosong jatuh ke ~/tarik-twrp, bukan error
+        let f = app.fill("edl e {folder}").unwrap();
+        assert!(f.contains("/tarik-twrp"), "{f}");
+        assert!(app.fill("edl e {file}").is_err());
         assert!(app.fill("{raw}").is_err()); // text kosong
         app.text = "0x1000 64".into();
         assert_eq!(app.fill("edl peekhex {text}").unwrap(), "edl peekhex '0x1000 64'");
