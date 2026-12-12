@@ -138,7 +138,7 @@ impl App {
         let (tx, rx) = channel();
         Self {
             tab: Tab::Perangkat,
-            log: vec!["QiiiN Flash Tools 0.2.2 siap. Tidak ada yang di-flash tanpa konfirmasi.".into()],
+            log: vec!["QiiiN Flash Tools 0.2.3 siap. Tidak ada yang di-flash tanpa konfirmasi.".into()],
             last_progress: false,
             started: None,
             last_output: None,
@@ -190,21 +190,30 @@ impl App {
             return Err("masih kosong: text".into());
         }
         let mut out = tpl.to_string();
+        // folder belum dipilih: biarkan shell yang bikin folder
+        // ~/tarik-twrp/<model>_<serial>_<tanggal jam> (nama HP + tanggal otomatis)
+        let mut pre = String::new();
+        let auto_folder = out.contains("{folder}") && self.folder.is_none();
+        if auto_folder {
+            pre.push_str(
+                "H=$(adb shell getprop ro.product.model 2>/dev/null | tr -d '\\r'); \
+                 S=$(adb shell getprop ro.serialno 2>/dev/null | tr -d '\\r'); \
+                 [ -n \"$H\" ] || H=hp; \
+                 AUTOFOLDER=\"$HOME/tarik-twrp/${H}_${S}_$(date +%F_%H%M)\"; \
+                 mkdir -p \"$AUTOFOLDER\"; echo \"folder: $AUTOFOLDER\"; ",
+            );
+        }
+        if auto_folder {
+            // tanpa kutip: harus jadi ekspansi shell, bukan teks literal
+            out = out.replace("{folder}", "\"$AUTOFOLDER\"");
+        }
         for key in ["part", "file", "folder", "twrp", "text"] {
             let ph = format!("{{{key}}}");
             if out.contains(&ph) {
                 let v = match key {
                     "part" => (!self.partition.trim().is_empty()).then(|| self.partition.clone()),
                     "file" => self.file.clone(),
-                    // folder belum dipilih = pakai ~/tarik-twrp (dibuat otomatis)
-                    "folder" => Some(match &self.folder {
-                        Some(p) => p.clone(),
-                        None => {
-                            let d = format!("{}/tarik-twrp", home());
-                            let _ = std::fs::create_dir_all(&d);
-                            d
-                        }
-                    }),
+                    "folder" => self.folder.clone(),
                     "twrp" => self.twrp_img.clone(),
                     "text" => (!self.text.trim().is_empty()).then(|| self.text.clone()),
                     _ => None,
@@ -225,6 +234,9 @@ impl App {
             out = out.replace(ph, &v);
         }
         out = out.replace("{raw}", self.text.trim());
+        if auto_folder {
+            out = format!("{pre}{out}");
+        }
         Ok(out)
     }
 
@@ -1222,7 +1234,7 @@ impl App {
         file_row(ui, "File image", &mut self.file, &["img", "bin", "zip", "tar"]);
         folder_row(ui, "Folder", &mut self.folder);
         text_row(ui, "Partisi (restore tunggal)", &mut self.partition, "boot / super");
-        hint(ui, "Folder kosong = otomatis disimpan ke ~/tarik-twrp.");
+        hint(ui, "Folder kosong = otomatis: ~/tarik-twrp/<nama HP>_<serial>_<tanggal_jam>.");
         self.ctl(ui, &[
             a("Backup semua partisi MTK", "mtk {loader} rl {folder}", KONF, "BACKUP semua partisi MTK ke folder?"),
             a("Backup semua partisi EDL", "edl {loader} rl {folder}", KONF, "BACKUP semua partisi Qualcomm ke folder?"),
@@ -1344,9 +1356,14 @@ mod tests {
         assert!(!out.contains("--loader"), "{out}");
         app.loader = Some("/x/fh.mbn".into());
         assert!(app.fill("edl {loader} printgpt").unwrap().contains("--loader '/x/fh.mbn'"));
-        // folder kosong jatuh ke ~/tarik-twrp, bukan error
+        // folder kosong = folder otomatis nama HP + tanggal, bukan error
         let f = app.fill("edl e {folder}").unwrap();
-        assert!(f.contains("/tarik-twrp"), "{f}");
+        assert!(f.contains("/tarik-twrp/"), "{f}");
+        assert!(f.contains("ro.product.model") && f.contains("date +%F_%H%M"), "{f}");
+        assert!(f.contains("\"$AUTOFOLDER\"") && !f.contains("'{folder}'"), "{f}");
+        app.folder = Some("/tmp/milikku".into());
+        let g = app.fill("edl e {folder}").unwrap();
+        assert_eq!(g, "edl e '/tmp/milikku'", "{g}");
         app.file = None;
         assert!(app.fill("edl w {part} {file}").is_err());
         assert!(app.fill("{raw}").is_err()); // text kosong
